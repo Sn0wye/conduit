@@ -9,14 +9,30 @@ on:
 permissions:
   contents: write
 
+# What scripts/dist.sh builds with. Vetting and testing under the same settings
+# lets the linux/amd64 build reuse every package they already compiled.
+env:
+  CGO_ENABLED: "0"
+  GOFLAGS: -trimpath
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false # saved under the tag, where no later release can read it
+      # The cache ci saved on main covers the tests and the linux/amd64 build.
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-linux-amd64-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: go-linux-amd64-
       - uses: oven-sh/setup-bun@v2
       - run: make web
       - run: go vet ./... && go test ./...
