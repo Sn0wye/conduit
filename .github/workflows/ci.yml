@@ -5,16 +5,61 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+# A new push to a PR cancels its older run. Every commit on main runs to the
+# end, because those runs save the caches that PRs and releases start from.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+# What scripts/dist.sh builds with. Vetting and testing under the same settings
+# lets the linux/amd64 build reuse every package they already compiled.
+env:
+  CGO_ENABLED: "0"
+  GOFLAGS: -trimpath
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false # one key for every job; each job below needs its own
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-linux-amd64-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: go-linux-amd64-
       - uses: oven-sh/setup-bun@v2
       - run: make web
       - run: go vet ./... && go test ./...
       - run: for f in install.sh scripts/*.sh; do bash -n "$f"; done
-      - run: PLATFORMS="linux/amd64 darwin/arm64" scripts/dist.sh
+      - run: PLATFORMS="linux/amd64" scripts/dist.sh
+
+  # Shares no compiled package with check, so it runs beside it.
+  darwin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-darwin-arm64-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: go-darwin-arm64-
+      - uses: oven-sh/setup-bun@v2
+      - run: make web
+      - run: PLATFORMS="darwin/arm64" scripts/dist.sh
