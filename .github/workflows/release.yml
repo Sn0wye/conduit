@@ -9,9 +9,16 @@ on:
 permissions:
   contents: write
 
+# What scripts/dist.sh builds with. Vetting and testing under the same settings
+# lets the linux/amd64 build reuse every package they already compiled.
+env:
+  CGO_ENABLED: "0"
+  GOFLAGS: -trimpath
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
